@@ -38,13 +38,26 @@ var __async = (__this, __arguments, generator) => {
     step((generator = generator.apply(__this, __arguments)).next());
   });
 };
-var BASE_URL = "https://4khdhub.click";
+
+var BASE_URL = "https://4khdhub.lol";
+var USE_REMOTE_DOMAINS = false;
 var TMDB_API_KEY = "439c478a771f35c05022f9feabcca01c";
 var USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36";
 var DOMAINS_URL = "https://raw.githubusercontent.com/phisher98/TVVVV/refs/heads/main/domains.json";
 var domainCache = { url: BASE_URL, ts: 0 };
+
+function normalizeDomain(url) {
+  if (!url || typeof url !== "string") return BASE_URL;
+  const trimmed = url.trim().replace(/\/+$/, "");
+  if (!trimmed) return BASE_URL;
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
 function fetchLatestDomain() {
   return __async(this, null, function* () {
+    if (!USE_REMOTE_DOMAINS) {
+      return BASE_URL;
+    }
     const now = Date.now();
     if (now - domainCache.ts < 36e5)
       return domainCache.url;
@@ -52,14 +65,16 @@ function fetchLatestDomain() {
       const response = yield fetch(DOMAINS_URL);
       const data = yield response.json();
       if (data && data["4khdhub"]) {
-        domainCache.url = data["4khdhub"];
+        domainCache.url = normalizeDomain(data["4khdhub"]);
         domainCache.ts = now;
       }
     } catch (e) {
+      domainCache.url = BASE_URL;
     }
     return domainCache.url;
   });
 }
+
 function fetchText(_0) {
   return __async(this, arguments, function* (url, options = {}) {
     const retries = options.retries !== void 0 ? options.retries : 2;
@@ -82,6 +97,7 @@ function fetchText(_0) {
     return null;
   });
 }
+
 function getTmdbDetails(tmdbId, type) {
   return __async(this, null, function* () {
     const isSeries = type === "series" || type === "tv";
@@ -108,6 +124,7 @@ function getTmdbDetails(tmdbId, type) {
     }
   });
 }
+
 function atob(input) {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
   let str = String(input).replace(/=+$/, "");
@@ -120,11 +137,13 @@ function atob(input) {
   }
   return output;
 }
+
 function rot13Cipher(str) {
   return str.replace(/[a-zA-Z]/g, function(c) {
     return String.fromCharCode((c <= "Z" ? 90 : 122) >= (c = c.charCodeAt(0) + 13) ? c : c - 26);
   });
 }
+
 function levenshteinDistance(s, t) {
   if (s === t)
     return 0;
@@ -150,6 +169,7 @@ function levenshteinDistance(s, t) {
   }
   return d[n][m];
 }
+
 function parseBytes(val) {
   if (typeof val === "number")
     return val;
@@ -171,6 +191,7 @@ function parseBytes(val) {
     multiplier = 1024 * 1024 * 1024 * 1024;
   return num * multiplier;
 }
+
 function formatBytes(val) {
   if (val === 0)
     return "0 B";
@@ -181,10 +202,12 @@ function formatBytes(val) {
     i = 0;
   return parseFloat((val / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
 }
+
 var cheerio = require("cheerio-without-node-native");
-function fetchPageUrl(name, year, isSeries) {
+
+function fetchPageUrl(name, year, isSeries, activeDomain) {
   return __async(this, null, function* () {
-    const domain = yield fetchLatestDomain();
+    const domain = normalizeDomain(activeDomain || (yield fetchLatestDomain()));
     const searchUrl = `${domain}/?s=${encodeURIComponent(name + " " + year)}`;
     console.log(`[4KHDHub] Search Request URL: ${searchUrl}`);
     const html = yield fetchText(searchUrl);
@@ -196,10 +219,7 @@ function fetchPageUrl(name, year, isSeries) {
     const targetType = isSeries ? "Series" : "Movies";
     console.log(`[4KHDHub] Parsing search results for type: ${targetType}`);
     const matchingCards = $(".movie-card").filter((_, el) => {
-      const hasFormat = $(el).find(`.movie-card-format:contains("${targetType}")`).length > 0;
-      if (!hasFormat) {
-      }
-      return hasFormat;
+      return $(el).find(`.movie-card-format:contains("${targetType}")`).length > 0;
     }).filter((_, el) => {
       const metaText = $(el).find(".movie-card-meta").text();
       const movieCardYear = parseInt(metaText);
@@ -229,7 +249,9 @@ function fetchPageUrl(name, year, isSeries) {
     return matchingCards.length > 0 ? matchingCards[0] : null;
   });
 }
+
 var cheerio2 = require("cheerio-without-node-native");
+
 function resolveRedirectUrl(redirectUrl) {
   return __async(this, null, function* () {
     if (redirectUrl.includes("hubcloud.") || redirectUrl.includes("hubdrive.")) {
@@ -256,8 +278,10 @@ function resolveRedirectUrl(redirectUrl) {
     return redirectUrl;
   });
 }
-function extractSourceResults($, el) {
+
+function extractSourceResults($, el, activeDomain) {
   return __async(this, null, function* () {
+    const baseDomain = normalizeDomain(activeDomain || BASE_URL);
     const localHtml = $(el).html();
     const sizeMatch = localHtml.match(/([\d.]+ ?[GM]B)/);
     const heightMatch = localHtml.match(/\d{3,}p/);
@@ -276,7 +300,7 @@ function extractSourceResults($, el) {
       return href.includes("hblinks") || href.includes("hubstream.dad");
     }).attr("href");
     if (hblinksLink) {
-      return { url: new URL(hblinksLink, BASE_URL).toString(), meta, extractor: "hblinks" };
+      return { url: new URL(hblinksLink, baseDomain).toString(), meta, extractor: "hblinks" };
     }
     const hubCloudLink = $(el).find("a").filter((_, a) => {
       const text = $(a).text();
@@ -284,7 +308,7 @@ function extractSourceResults($, el) {
       return text.includes("HubCloud") || href.includes("hubcloud.") || href.includes("hubcloud/");
     }).attr("href");
     if (hubCloudLink) {
-      const resolved = yield resolveRedirectUrl(hubCloudLink);
+      const resolved = yield resolveRedirectUrl(new URL(hubCloudLink, baseDomain).toString());
       return { url: resolved, meta };
     }
     const hubDriveLink = $(el).find("a").filter((_, a) => {
@@ -293,7 +317,7 @@ function extractSourceResults($, el) {
       return text.includes("HubDrive") || href.includes("hubdrive.") || href.includes("hubdrive/");
     }).attr("href");
     if (hubDriveLink) {
-      const resolvedDrive = yield resolveRedirectUrl(hubDriveLink);
+      const resolvedDrive = yield resolveRedirectUrl(new URL(hubDriveLink, baseDomain).toString());
       if (resolvedDrive) {
         const hubDriveHtml = yield fetchText(resolvedDrive);
         if (hubDriveHtml) {
@@ -304,7 +328,7 @@ function extractSourceResults($, el) {
             return text.includes("HubCloud") || href.includes("hubcloud.") || href.includes("hubcloud/");
           }).attr("href");
           if (innerCloudLink) {
-            return { url: innerCloudLink, meta };
+            return { url: new URL(innerCloudLink, resolvedDrive).toString(), meta };
           }
         }
       }
@@ -312,6 +336,7 @@ function extractSourceResults($, el) {
     return null;
   });
 }
+
 function extractHubCloud(hubCloudUrl, baseMeta) {
   return __async(this, null, function* () {
     if (!hubCloudUrl)
@@ -368,6 +393,7 @@ function extractHubCloud(hubCloudUrl, baseMeta) {
     return results;
   });
 }
+
 function extractHblinks(hblinksUrl, baseMeta, depth = 0) {
   return __async(this, null, function* () {
     if (!hblinksUrl || depth > 2)
@@ -418,16 +444,19 @@ function extractHblinks(hblinksUrl, baseMeta, depth = 0) {
     }
   });
 }
+
 var cheerio3 = require("cheerio-without-node-native");
+
 function getStreams(tmdbId, type, season, episode) {
   return __async(this, null, function* () {
+    const activeDomain = normalizeDomain(yield fetchLatestDomain());
     const tmdbDetails = yield getTmdbDetails(tmdbId, type);
     if (!tmdbDetails)
       return [];
     const { title, year } = tmdbDetails;
-    console.log(`[4KHDHub] Search: ${title} (${year})`);
+    console.log(`[4KHDHub] Search: ${title} (${year}) on ${activeDomain}`);
     const isSeries = type === "series" || type === "tv";
-    const pageUrl = yield fetchPageUrl(title, year, isSeries);
+    const pageUrl = yield fetchPageUrl(title, year, isSeries, activeDomain);
     if (!pageUrl) {
       console.log("[4KHDHub] Page not found");
       return [];
@@ -457,7 +486,7 @@ function getStreams(tmdbId, type, season, episode) {
     console.log(`[4KHDHub] Processing ${itemsToProcess.length} items`);
     const streamPromises = itemsToProcess.map((item) => __async(this, null, function* () {
       try {
-        const sourceResult = yield extractSourceResults($, item);
+        const sourceResult = yield extractSourceResults($, item, activeDomain);
         if (sourceResult && sourceResult.url) {
           console.log(`[4KHDHub] Extracting from ${sourceResult.extractor === "hblinks" ? "Hblinks" : "HubCloud"}: ${sourceResult.url}`);
           let extractedLinks;
@@ -468,8 +497,7 @@ function getStreams(tmdbId, type, season, episode) {
           }
           return extractedLinks.map((link) => ({
             name: `4KHDHub - ${link.source}${sourceResult.meta.height ? ` ${sourceResult.meta.height}p` : ""}`,
-            title: `${link.meta.title}
-${formatBytes(link.meta.bytes || 0)}`,
+            title: `${link.meta.title}\n${formatBytes(link.meta.bytes || 0)}`,
             url: link.url,
             quality: sourceResult.meta.height ? `${sourceResult.meta.height}p` : void 0,
             behaviorHints: {
@@ -487,4 +515,5 @@ ${formatBytes(link.meta.bytes || 0)}`,
     return results.reduce((acc, val) => acc.concat(val), []);
   });
 }
+
 module.exports = { getStreams };
