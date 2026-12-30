@@ -20,7 +20,7 @@
       "id": "4khdhub",
       "name": "4KHDHub",
       "description": "4KHDHub direct links",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "author": "Nuvio Team",
       "supportedTypes": [
         "movie",
@@ -31,7 +31,7 @@
       "formats": [
         "mkv"
       ],
-      "logo": "https://www.google.com/s2/favicons?domain=4khdhub.click&sz=128",
+      "logo": "https://www.google.com/s2/favicons?domain=4khdhub.lol&sz=128",
       "contentLanguage": [
         "en"
       ]
