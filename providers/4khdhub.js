@@ -75,18 +75,30 @@ function fetchLatestDomain() {
   });
 }
 
-function fetchText(_0) {
-  return __async(this, arguments, function* (url, options = {}) {
+function fetchText(url, options = {}) {
+  return __async(this, arguments, function* () {
     const retries = options.retries !== void 0 ? options.retries : 2;
     const delay = options.delay !== void 0 ? options.delay : 1e3;
+    const baseHeaders = {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9",
+      "Cache-Control": "no-cache"
+    };
     for (let i = 0; i <= retries; i++) {
       try {
         const response = yield fetch(url, {
-          headers: __spreadValues({
-            "User-Agent": USER_AGENT
-          }, options.headers)
+          method: "GET",
+          headers: __spreadValues(baseHeaders, options.headers)
         });
-        return yield response.text();
+        const text = yield response.text();
+        if (!response.ok) {
+          console.log(`[4KHDHub] HTTP ${response.status} for ${url}`);
+          if (response.status === 403 || response.status === 404) {
+            return null;
+          }
+        }
+        return text;
       } catch (err) {
         console.log(`[4KHDHub] Request failed for ${url}: ${err.message}${i < retries ? `, retrying (${i + 1}/${retries})...` : ""}`);
       }
